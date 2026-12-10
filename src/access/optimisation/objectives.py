@@ -87,8 +87,8 @@ class Answers:
         cheapest: Key of the cheapest answer (production's key when nothing meets its constraint).
         fastest: Key of the fastest answer.
         cost_limit: The fastest answer's cost limit, a year's cost relative to production's (production = 1).
-        tied_cheapest: Other configurations within the resolution of the cheapest answer's cost.
-        tied_fastest: Other configurations within the resolution of the fastest answer's speed.
+        tied_cheapest: Other configurations within the resolution of the cheapest answer's cost, answers left out.
+        tied_fastest: Other configurations within the resolution of the fastest answer's speed, answers left out.
     """
 
     cheapest: str
