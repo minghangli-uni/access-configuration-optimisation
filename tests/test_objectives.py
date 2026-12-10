@@ -102,6 +102,22 @@ def test_a_confirmed_fastest_answer_is_kept_and_close_ones_are_tied():
     assert choose_answers([CHEAP, MID, quicker], PRODUCTION).fastest == "quicker"  # nothing confirmed
 
 
+def test_a_speed_exactly_at_the_required_speed_up_qualifies():
+    """1.2 is exactly 20 % faster; computed as a percentage it would read 19.999999999999996 and fail."""
+    assert meets_cheapest(YearEstimate("x", speed=1.2, cost=0.9), Objectives(min_speed_pct=20.0))
+    assert not meets_cheapest(YearEstimate("x", speed=1.19, cost=0.9), Objectives(min_speed_pct=20.0))
+
+
+def test_a_tie_list_leaves_out_the_other_answer():
+    """'a' is the cheapest and 'b' the fastest, 1 % apart in each: neither is listed as tied with the other."""
+    a = YearEstimate("a", speed=1.50, cost=0.900)
+    b = YearEstimate("b", speed=1.51, cost=0.905)
+    answers = choose_answers([a, b], PRODUCTION, resolve_pct=2.0)
+    assert (answers.cheapest, answers.fastest) == ("a", "b")
+    assert answers.tied_cheapest == ()
+    assert answers.tied_fastest == ()
+
+
 def test_no_ties_are_reported_without_a_resolution():
     answers = choose_answers(ALL, PRODUCTION)
     assert answers.tied_cheapest == ()

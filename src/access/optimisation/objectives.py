@@ -101,8 +101,8 @@ def relative_year(key: str, year: YearBudget, production: YearBudget, measured: 
 
 
 def meets_cheapest(estimate: YearEstimate, objectives: Objectives) -> bool:
-    """Whether a configuration may be the cheapest answer: its year is fast enough."""
-    return estimate.faster_pct >= objectives.min_speed_pct
+    """Whether a configuration may be the cheapest answer: its year is fast enough (speeds compared as ratios)."""
+    return estimate.speed >= 1.0 + objectives.min_speed_pct / 100.0
 
 
 def cost_limit(cheapest: YearEstimate, objectives: Objectives) -> float:
@@ -139,8 +139,9 @@ def _keep_confirmed(
     return incumbent if _within(value(best), value(incumbent), resolve_pct) else best
 
 
-def _ties(answer: YearEstimate, pool: list[YearEstimate], value: Callable[[YearEstimate], float], resolve_pct):
-    return tuple(sorted(e.key for e in pool if e.key != answer.key and _within(value(e), value(answer), resolve_pct)))
+def _ties(answer: YearEstimate, pool: list[YearEstimate], value: Callable[[YearEstimate], float], resolve_pct, answers):
+    """Configurations within ``resolve_pct`` of ``answer``, leaving out every configuration that is itself an answer."""
+    return tuple(sorted(e.key for e in pool if e.key not in answers and _within(value(e), value(answer), resolve_pct)))
 
 
 def choose_answers(
@@ -190,10 +191,11 @@ def choose_answers(
     fastest = min(fast, key=lambda e: (-e.speed, e.cost, e.key))
     fastest = _keep_confirmed(fastest, fast, confirmed, speed, True, resolve_pct)
 
+    answers = {cheapest.key, fastest.key}
     return Answers(
         cheapest=cheapest.key,
         fastest=fastest.key,
         cost_limit=limit,
-        tied_cheapest=_ties(cheapest, cheap, cost, resolve_pct) if resolve_pct > 0 else (),
-        tied_fastest=_ties(fastest, fast, speed, resolve_pct) if resolve_pct > 0 else (),
+        tied_cheapest=_ties(cheapest, cheap, cost, resolve_pct, answers) if resolve_pct > 0 else (),
+        tied_fastest=_ties(fastest, fast, speed, resolve_pct, answers) if resolve_pct > 0 else (),
     )
