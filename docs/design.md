@@ -80,7 +80,7 @@ flowchart LR
     C -->|batch| M[Measure, fit, decide] --> C
     SP -->|batch| M2[Measure, fit, decide] --> SP
     SP --> CF[Confirmation] --> FC[Final check] --> R[Report]
-    FC -->|an answer fails| SP
+    FC -->|an answer fails: the next answer| CF
 ```
 
 1. **Batch 0 and the test length** (#4, #18). Three identical runs of production's configuration, 4 model days each, measure
@@ -109,7 +109,7 @@ flowchart LR
 | Reference | Enough that the reference has two measured runs after the batch, and at least one per batch. | #48 |
 | Candidates | At most 4. Cost phase: at each job size, the cheapest layout predicted not slower than production, if it beats the cheapest answer by more than the threshold. Speed phase: at each job size, the fastest layout within the fastest answer's limit, if it beats the fastest answer by more than the threshold. Layouts predicted within half the threshold of the best are tied; the tie goes to an explicit MOM6 mask table, then to the largest margin on the shared side, then to the prediction. | #40 |
 | Identification run | Speed phase only: for each quantity the fit lists as unidentified, if no candidate lies more than 10 % beyond what has been measured of it, the fastest predicted layout that does, within the fastest answer's limit. May bring a batch to 5. | #40 |
-| Untested option | For each answer, a sea-ice distribution or processor shape never measured, on the answer's core counts and MOM6 layout with the best-predicted CICE blocks for it, if the models put it within the threshold of the answer and the screens keep it. May bring a batch to 6. | #45 |
+| Untested option | For each answer (production's own configuration excluded; in the cost phase only the cheapest answer), a sea-ice distribution or processor shape never measured, on the answer's core counts and MOM6 layout with the best-predicted CICE blocks for it, if the models put it within the threshold of the answer and the screens keep it. May bring a batch to 6. | #45 |
 | Probe | Cost-phase batches with at least one cost candidate: for a component whose time does not fall with its cores (or before 3 configurations are measured), one run 10 % below the fewest cores measured. | #42 |
 | Check run | Once per phase: one layout at the best candidate's job size predicted slower by at least the larger of 10 % and twice the threshold, preferably one setting away from it. | #43 |
 | Layouts one setting away | A setting, off by default: the confirmation batch also runs the best-predicted unmeasured layouts that change only the CICE blocks or only the MOM6 layout of the fastest answer. | #46 |
@@ -151,8 +151,9 @@ time = a + sum over k of b_k x quantity_k,    a >= 0, b_k >= 0
 
 where each quantity is known before any run (#34). A quantity enters only if the measured configurations differ in it by at
 least 10 % of its mean, it is not a near copy of a quantity already in (|correlation| < 0.98), and there are more measured
-configurations than terms; terms are then dropped one at a time while that lowers or keeps the component's own leave-one-out
-error, keeping at least one (#37). The models' leave-one-out error and their recent over-optimism (the median of predicted
+configurations than terms. When there are at least 3 more configurations than terms, terms are then dropped one at a time
+while that lowers or keeps the component's own leave-one-out error, keeping at least one; with only one configuration
+measured, the time is taken as proportional to the first quantity, with no constant (#37). The models' leave-one-out error and their recent over-optimism (the median of predicted
 minus measured gain over the candidates of the last 3 batches, when there are at least 3, never below zero) enter the
 threshold (#38).
 
@@ -259,7 +260,21 @@ pandas, and are tested without a model; `adapters`, `measure` and `execute` conn
 - Each batch's predictions are written to the state before the batch is submitted, so every batch tests the models.
 - Every number in the report comes with its data table, its figure and the code that computed it.
 
-## 13. Defaults
+## 13. Decisions already made
+
+- The fastest answer may cost at most 10 % more per simulated year than the cheapest answer (section 3).
+- The test length is set per campaign from batch 0, three identical 4-day runs, always in whole model days (section 5).
+- The cost phase comes first, then the speed phase (section 4).
+- Each batch has one reference run once the reference has two measured runs (section 4.1).
+- A disturbed run is run again; a disturbed reference borrows the clean runs of the same configuration (section 5).
+- There are no switches during a campaign except a recorded stop; other choices are settings fixed at the start
+  (section 7).
+- The person approving the test length may set their own values, recorded as a change from the rule's (section 4).
+- The final check is on by default (section 4).
+- Seasonal variation is not handled for now (section 15).
+- Layouts one setting away from the fastest answer stay available as a setting, off by default (section 4.1).
+
+## 14. Defaults
 
 | Setting | Default | Section |
 |---|---|---|
@@ -284,7 +299,7 @@ pandas, and are tested without a model; `adapters`, `measure` and `execute` conn
 | Final check | on, 4 model days with full output | 4 |
 | Slow-node resubmissions (optional, Gadi) | at most 3 | 7 |
 
-## 14. Open questions
+## 15. Open questions
 
 1. **Season.** Seasonal variation is not handled for now. Whether and how to measure it is open.
 2. **A second model.** Which configuration should be the second adapter, and what timers it provides.
