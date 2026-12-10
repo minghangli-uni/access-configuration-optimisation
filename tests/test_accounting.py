@@ -64,6 +64,13 @@ def test_parts_of_a_year(production):
     assert production.core_hours == pytest.approx(100 * 10000.0 / 3600.0)
 
 
+def test_service_units_of_a_year(production):
+    """100 cores for 10000 s is 277.8 core-hours; at 2 SU per core-hour that is 555.6 SU."""
+    assert production.service_units(2.0) == pytest.approx(2 * 100 * 10000.0 / 3600.0)
+    with pytest.raises(ValueError):
+        production.service_units(0.0)
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [

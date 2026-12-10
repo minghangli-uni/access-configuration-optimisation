@@ -98,6 +98,12 @@ class YearBudget:
         """Core-hours per model year."""
         return self.ncpus * self.walltime_s / SECONDS_PER_HOUR
 
+    def service_units(self, su_per_core_hour: float) -> float:
+        """Service units (SU) per model year, at the machine's charge per core-hour."""
+        if su_per_core_hour <= 0:
+            raise ValueError(f"a charge per core-hour must be positive, not {su_per_core_hour}")
+        return self.core_hours * su_per_core_hour
+
 
 def production_year(
     jobs: Sequence[JobRecord], ncpus: int, days_per_year: float = 365.0, daily_io_s: float = 0.0
