@@ -12,12 +12,18 @@ The cheapest answer is chosen first, because the fastest answer's cost limit is 
 confirmed answer is kept unless another configuration beats it by more than the noise can resolve;
 configurations that close are reported as tied with it.
 
+A year is measured when a final check ran the configuration with full output; otherwise it is estimated from
+test runs. Estimated years have been seen to be too cheap, so after a final check the fastest answer's limit for
+estimated years is reduced by the year error, the largest amount by which a final check's cost came out above the
+estimate for the same configuration. A measured year is judged against the limit itself. A cheapest answer whose
+final check is slower than production simply fails the cheapest answer's constraint.
+
 With the default constraints, production's own configuration meets both, so it is the answer when nothing
 better is known. When no configuration meets the cheapest answer's constraint, production's key is returned.
 See docs/design.md, section 3.
 """
 
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from access.optimisation.accounting import YearBudget
@@ -110,9 +116,27 @@ def cost_limit(cheapest: YearEstimate, objectives: Objectives) -> float:
     return cheapest.cost * (1.0 + objectives.cost_allowance_pct / 100.0)
 
 
-def meets_fastest(estimate: YearEstimate, limit: float) -> bool:
-    """Whether a configuration may be the fastest answer: its year costs no more than the limit."""
-    return estimate.cost <= limit
+def meets_fastest(estimate: YearEstimate, limit: float, year_error_pct: float = 0.0) -> bool:
+    """
+    Whether a configuration may be the fastest answer: its year costs no more than the limit.
+
+    An estimated year must stay ``year_error_pct`` points (of production's cost) below the limit; a measured one only
+    within it.
+    """
+    return estimate.cost <= limit - (0.0 if estimate.measured else year_error_pct / 100.0)
+
+
+def year_error_pct(estimated_cost_pct: Mapping[str, float], measured_cost_pct: Mapping[str, float]) -> float:
+    """
+    How much too cheap the estimated years were: the largest amount by which a final check's measured cost exceeded
+    the cost estimated for the same configuration from its test runs [percentage points of production's cost], or 0.
+
+    Args:
+        estimated_cost_pct: Cost per model year against production estimated from test runs, by configuration [%].
+        measured_cost_pct: Cost per model year against production measured by final checks, by configuration [%].
+    """
+    errors = [measured_cost_pct[k] - estimated_cost_pct[k] for k in measured_cost_pct if k in estimated_cost_pct]
+    return max([0.0, *errors])
 
 
 def _within(a: float, b: float, resolve_pct: float) -> bool:
@@ -150,6 +174,7 @@ def choose_answers(
     objectives: Objectives | None = None,
     confirmed: Collection[str] = (),
     resolve_pct: float = 0.0,
+    year_error_pct: float = 0.0,
 ) -> Answers:
     """
     Pick the cheapest answer, then the fastest answer within the cost limit measured from it.
@@ -165,6 +190,7 @@ def choose_answers(
         confirmed: Keys of configurations whose comparison with production has been confirmed (two runs each).
         resolve_pct: The smallest difference the noise can resolve [%]: a confirmed answer is replaced only by a
             configuration better by more than this, and configurations within it of an answer are reported as tied.
+        year_error_pct: How far below the limit an estimated year must stay (see ``year_error_pct()``).
 
     Returns:
         The two answers, the fastest answer's cost limit and the configurations tied with each answer.
@@ -187,7 +213,7 @@ def choose_answers(
     cheapest = _keep_confirmed(cheapest, cheap, confirmed, cost, False, resolve_pct)
 
     limit = cost_limit(cheapest, objectives)
-    fast = [e for e in pool.values() if meets_fastest(e, limit)] or [cheapest]
+    fast = [e for e in pool.values() if meets_fastest(e, limit, year_error_pct)] or [cheapest]
     fastest = min(fast, key=lambda e: (-e.speed, e.cost, e.key))
     fastest = _keep_confirmed(fastest, fast, confirmed, speed, True, resolve_pct)
 

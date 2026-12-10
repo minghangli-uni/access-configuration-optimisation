@@ -9,6 +9,7 @@ from access.optimisation.objectives import (
     meets_cheapest,
     meets_fastest,
     relative_year,
+    year_error_pct,
 )
 
 PRODUCTION = "production"
@@ -146,3 +147,46 @@ def test_duplicate_keys_are_rejected():
 def test_estimates_must_be_positive():
     with pytest.raises(ValueError):
         YearEstimate("broken", speed=0.0, cost=1.0)
+
+
+def test_year_error_is_the_largest_underestimate():
+    """'a' came out 3.5 points dearer than estimated, 'b' 0.5 points: the error is 3.5."""
+    assert year_error_pct({"a": -1.5, "b": -10.0}, {"a": 2.0, "b": -9.5}) == pytest.approx(3.5)
+
+
+def test_year_error_ignores_overestimates_and_unmatched_configurations():
+    assert year_error_pct({"a": 5.0}, {"a": 3.0, "b": 50.0}) == 0.0
+    assert year_error_pct({}, {}) == 0.0
+
+
+def test_an_answer_that_fails_its_final_check_is_replaced_by_the_next():
+    """
+    The cheapest answer costs 0.90, so the limit is 0.99. 'a' was estimated at 0.985 and became the fastest answer;
+    its final check measured 1.02, over the limit, and 3.5 points dearer than estimated. With that error, estimated
+    years must stay below 0.99 - 0.035 = 0.955: 'b' (0.97) is out and 'c' (0.94) is the new fastest answer.
+    """
+    a_estimated = YearEstimate("a", speed=1.60, cost=0.985)
+    b = YearEstimate("b", speed=1.45, cost=0.97)
+    c = YearEstimate("c", speed=1.35, cost=0.94)
+    assert choose_answers([CHEAP, a_estimated, b, c], PRODUCTION).fastest == "a"
+    a_measured = YearEstimate("a", speed=1.55, cost=1.02, measured=True)
+    error = year_error_pct({"a": a_estimated.cost_pct}, {"a": a_measured.cost_pct})
+    assert error == pytest.approx(3.5)
+    assert choose_answers([CHEAP, a_measured, b, c], PRODUCTION).fastest == "b"  # without the error
+    assert choose_answers([CHEAP, a_measured, b, c], PRODUCTION, year_error_pct=error).fastest == "c"
+
+
+def test_a_measured_year_is_judged_against_the_limit_itself():
+    """A final-checked 0.985 is within 0.99 even with a 3.5-point error; an estimated 0.985 is not."""
+    measured = YearEstimate("m", speed=1.60, cost=0.985, measured=True)
+    estimated = YearEstimate("m", speed=1.60, cost=0.985)
+    assert meets_fastest(measured, 0.99, year_error_pct=3.5)
+    assert not meets_fastest(estimated, 0.99, year_error_pct=3.5)
+
+
+def test_a_cheapest_answer_slower_in_its_final_check_loses_its_role():
+    """'cheap' measured 1 % slower than production in its final check: 'mid' (0.98) becomes the cheapest answer."""
+    cheap_measured = YearEstimate("cheap", speed=0.99, cost=0.90, measured=True)
+    answers = choose_answers([cheap_measured, MID], PRODUCTION)
+    assert answers.cheapest == "mid"
+    assert answers.cost_limit == pytest.approx(0.98 * 1.10)
