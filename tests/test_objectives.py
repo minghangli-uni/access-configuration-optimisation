@@ -6,10 +6,10 @@ from access.optimisation.objectives import (
     YearEstimate,
     choose_answers,
     cost_limit,
+    final_check_year_error_pct,
     meets_cheapest,
     meets_fastest,
     relative_year,
-    year_error_pct,
 )
 
 PRODUCTION = "production"
@@ -151,12 +151,12 @@ def test_estimates_must_be_positive():
 
 def test_year_error_is_the_largest_underestimate():
     """'a' came out 3.5 points dearer than estimated, 'b' 0.5 points: the error is 3.5."""
-    assert year_error_pct({"a": -1.5, "b": -10.0}, {"a": 2.0, "b": -9.5}) == pytest.approx(3.5)
+    assert final_check_year_error_pct({"a": -1.5, "b": -10.0}, {"a": 2.0, "b": -9.5}) == pytest.approx(3.5)
 
 
 def test_year_error_ignores_overestimates_and_unmatched_configurations():
-    assert year_error_pct({"a": 5.0}, {"a": 3.0, "b": 50.0}) == 0.0
-    assert year_error_pct({}, {}) == 0.0
+    assert final_check_year_error_pct({"a": 5.0}, {"a": 3.0, "b": 50.0}) == 0.0
+    assert final_check_year_error_pct({}, {}) == 0.0
 
 
 def test_an_answer_that_fails_its_final_check_is_replaced_by_the_next():
@@ -170,7 +170,7 @@ def test_an_answer_that_fails_its_final_check_is_replaced_by_the_next():
     c = YearEstimate("c", speed=1.35, cost=0.94)
     assert choose_answers([CHEAP, a_estimated, b, c], PRODUCTION).fastest == "a"
     a_measured = YearEstimate("a", speed=1.55, cost=1.02, measured=True)
-    error = year_error_pct({"a": a_estimated.cost_pct}, {"a": a_measured.cost_pct})
+    error = final_check_year_error_pct({"a": a_estimated.cost_pct}, {"a": a_measured.cost_pct})
     assert error == pytest.approx(3.5)
     assert choose_answers([CHEAP, a_measured, b, c], PRODUCTION).fastest == "b"  # without the error
     assert choose_answers([CHEAP, a_measured, b, c], PRODUCTION, year_error_pct=error).fastest == "c"
@@ -190,3 +190,10 @@ def test_a_cheapest_answer_slower_in_its_final_check_loses_its_role():
     answers = choose_answers([cheap_measured, MID], PRODUCTION)
     assert answers.cheapest == "mid"
     assert answers.cost_limit == pytest.approx(0.98 * 1.10)
+
+
+def test_the_cheapest_answer_is_the_fastest_when_nothing_fits_under_the_limit():
+    """An estimated cheapest at 0.50 has a limit of 0.55; a 10-point year error leaves 0.45, which nothing meets."""
+    answers = choose_answers([YearEstimate("cheap", speed=1.2, cost=0.5)], PRODUCTION, year_error_pct=10.0)
+    assert answers.cheapest == "cheap"
+    assert answers.fastest == "cheap"

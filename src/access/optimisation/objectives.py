@@ -16,7 +16,9 @@ A year is measured when a final check ran the configuration with full output; ot
 test runs. Estimated years have been seen to be too cheap, so after a final check the fastest answer's limit for
 estimated years is reduced by the year error, the largest amount by which a final check's cost came out above the
 estimate for the same configuration. A measured year is judged against the limit itself. A cheapest answer whose
-final check is slower than production simply fails the cheapest answer's constraint.
+final check is slower than production simply fails the cheapest answer's constraint. When no configuration is within
+the fastest answer's usable limit (an estimated cheapest answer can miss it once the year error is taken off), the
+cheapest answer is also the fastest.
 
 With the default constraints, production's own configuration meets both, so it is the answer when nothing
 better is known. When no configuration meets the cheapest answer's constraint, production's key is returned.
@@ -126,7 +128,9 @@ def meets_fastest(estimate: YearEstimate, limit: float, year_error_pct: float = 
     return estimate.cost <= limit - (0.0 if estimate.measured else year_error_pct / 100.0)
 
 
-def year_error_pct(estimated_cost_pct: Mapping[str, float], measured_cost_pct: Mapping[str, float]) -> float:
+def final_check_year_error_pct(
+    estimated_cost_pct: Mapping[str, float], measured_cost_pct: Mapping[str, float]
+) -> float:
     """
     How much too cheap the estimated years were: the largest amount by which a final check's measured cost exceeded
     the cost estimated for the same configuration from its test runs [percentage points of production's cost], or 0.
@@ -190,7 +194,7 @@ def choose_answers(
         confirmed: Keys of configurations whose comparison with production has been confirmed (two runs each).
         resolve_pct: The smallest difference the noise can resolve [%]: a confirmed answer is replaced only by a
             configuration better by more than this, and configurations within it of an answer are reported as tied.
-        year_error_pct: How far below the limit an estimated year must stay (see ``year_error_pct()``).
+        year_error_pct: How far below the limit an estimated year must stay (see ``final_check_year_error_pct()``).
 
     Returns:
         The two answers, the fastest answer's cost limit and the configurations tied with each answer.
