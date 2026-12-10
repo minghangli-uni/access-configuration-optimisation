@@ -98,7 +98,8 @@ flowchart LR
 5. **Confirmation** (#55). The answers and production's configuration run in one batch until each has two measured runs.
 6. **Final check** (#56). A campaign setting, on by default: each answer runs 4 model days with full output and is compared
    with 4-day runs of production's configuration from the same campaign. A measured result always overrides a prediction.
-   An answer that fails is replaced as in section 3, with no person needed. With the final check off, the answers are
+   An answer that fails is replaced as in section 3: the next answer is confirmed and final-checked, with no person
+   needed (#56). With the final check off, the answers are
    reported from the confirmation and marked as not final-checked.
 7. **Report** (#57). Every batch and decision in time order, each figure next to its data table and the code that made it.
 
@@ -153,7 +154,8 @@ where each quantity is known before any run (#34). A quantity enters only if the
 least 10 % of its mean, it is not a near copy of a quantity already in (|correlation| < 0.98), and there are more measured
 configurations than terms. When there are at least 3 more configurations than terms, terms are then dropped one at a time
 while that lowers or keeps the component's own leave-one-out error, keeping at least one; with only one configuration
-measured, the time is taken as proportional to the first quantity, with no constant (#37). The models' leave-one-out error and their recent over-optimism (the median of predicted
+measured, the time is taken as proportional to the first quantity, with no constant (#37). The models' leave-one-out
+error and their recent over-optimism (the median of predicted
 minus measured gain over the candidates of the last 3 batches, when there are at least 3, never below zero) enter the
 threshold (#38).
 
