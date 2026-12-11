@@ -1,5 +1,5 @@
 """
-A model year: where its walltime goes.
+A model year: where its walltime goes, and what a year costs with another configuration.
 
 Production pays per simulated year, so every configuration is judged on a year. Production's own job
 records give its year at no cost. A year's walltime has three parts:
@@ -9,6 +9,10 @@ records give its year at no cost. A year's walltime has three parts:
 - events: what the other days cost above an ordinary day (monthly output, restarts, the first day of a
   job);
 - the time outside the run loop: start-up, finalisation and job overhead, once per job.
+
+A candidate's year is production's year with two substitutions. Its stepping is scaled by the stepping
+speed measured against reference runs, and the I/O saving of the settings it adopts is taken off. The
+daily output inside the ordinary days does not change with the layout, so it is not scaled.
 
 This module only does the arithmetic. Reading the numbers from the logs is the job of the parsers.
 See docs/design.md, section 3.
@@ -140,4 +144,34 @@ def production_year(
         jobs=jobs_per_year,
         ncpus=ncpus,
         daily_io_s=daily_io_s,
+    )
+
+
+def candidate_year(production: YearBudget, stepping_speed: float, ncpus: int, io_saving_s: float = 0.0) -> YearBudget:
+    """
+    A model year with another configuration, on production's baseline.
+
+    Args:
+        production: Production's year.
+        stepping_speed: The configuration's stepping speed relative to production's (production = 1; 1.25
+            means its stepping takes 1 / 1.25 of the time).
+        ncpus: Cores of the configuration.
+        io_saving_s: The I/O time per model year that the configuration's adopted I/O settings save,
+            expressed on production's year [s]. It comes off the events.
+
+    Returns:
+        The configuration's year. Its ordinary stepping is scaled, its daily output and time outside the
+        run loop are production's, and its events are production's minus the I/O saving.
+    """
+    if stepping_speed <= 0:
+        raise ValueError(f"a stepping speed must be positive, not {stepping_speed}")
+    if not 0 <= io_saving_s <= production.events_s:
+        raise ValueError(f"an I/O saving must be between 0 and production's events ({production.events_s} s)")
+    return YearBudget(
+        ordinary_s=production.stepping_s / stepping_speed + production.daily_io_s,
+        events_s=production.events_s - io_saving_s,
+        outside_loop_s=production.outside_loop_s,
+        jobs=production.jobs,
+        ncpus=ncpus,
+        daily_io_s=production.daily_io_s,
     )

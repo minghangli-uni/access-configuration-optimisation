@@ -1,6 +1,6 @@
 import pytest
 
-from access.optimisation.accounting import JobRecord, YearBudget, production_year
+from access.optimisation.accounting import JobRecord, YearBudget, candidate_year, production_year
 
 # One production job of 73 model days, five of which make a 365-day year:
 # walltime 2000 s, of which the run loop is 1800 s, of which ordinary stepping is 1600 s.
@@ -109,3 +109,38 @@ def test_year_budget_rejects_impossible_parts():
 def test_production_year_needs_a_job():
     with pytest.raises(ValueError):
         production_year([], ncpus=100)
+
+
+def test_candidate_at_production_speed_has_production_year(production):
+    year = candidate_year(production, stepping_speed=1.0, ncpus=100)
+    assert year == production
+
+
+def test_candidate_twice_as_fast_on_the_same_cores(production):
+    """Stepping halves (7000 s to 3500 s); daily output, events and time outside the run loop stay."""
+    year = candidate_year(production, stepping_speed=2.0, ncpus=100)
+    assert year.ordinary_s == pytest.approx(3500.0 + 1000.0)
+    assert year.events_s == pytest.approx(production.events_s)
+    assert year.outside_loop_s == pytest.approx(production.outside_loop_s)
+    assert year.walltime_s == pytest.approx(6500.0)
+    assert year.core_hours == pytest.approx(production.core_hours * 0.65)
+
+
+def test_candidate_year_uses_its_own_cores(production):
+    year = candidate_year(production, stepping_speed=2.0, ncpus=200)
+    assert year.ncpus == 200
+    assert year.core_hours == pytest.approx(200 * 6500.0 / 3600.0)
+
+
+def test_candidate_year_takes_the_io_saving_off_the_events_once(production):
+    """An output saving measured on production's baseline comes off production's events, not twice."""
+    year = candidate_year(production, stepping_speed=2.0, ncpus=200, io_saving_s=300.0)
+    assert year.events_s == pytest.approx(700.0)
+    assert year.walltime_s == pytest.approx(6200.0)
+
+
+def test_candidate_year_rejects_bad_inputs(production):
+    with pytest.raises(ValueError):
+        candidate_year(production, stepping_speed=0.0, ncpus=100)
+    with pytest.raises(ValueError):
+        candidate_year(production, stepping_speed=1.0, ncpus=100, io_saving_s=1001.0)
