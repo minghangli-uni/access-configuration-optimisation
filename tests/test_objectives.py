@@ -197,3 +197,49 @@ def test_the_cheapest_answer_is_the_fastest_when_nothing_fits_under_the_limit():
     answers = choose_answers([YearEstimate("cheap", speed=1.2, cost=0.5)], PRODUCTION, year_error_pct=10.0)
     assert answers.cheapest == "cheap"
     assert answers.fastest == "cheap"
+
+
+def test_a_slower_configuration_does_not_replace_a_cheapest_answer_missing_its_usable_limit():
+    """
+    The year error can take an estimated cheapest answer above its own usable limit, but it stays a candidate for
+    the fastest answer, so a cheaper but slower configuration does not become the fastest answer.
+
+    "cheap" (speed 1.2, cost 0.50) has a limit of 0.55, and a 10-point error leaves 0.45 for estimated years.
+    "slow" (speed 0.9, cost 0.40) is under that, but it is slower than production and than the cheapest answer.
+    """
+    estimates = [YearEstimate("cheap", speed=1.2, cost=0.5), YearEstimate("slow", speed=0.9, cost=0.4)]
+    answers = choose_answers(estimates, PRODUCTION, year_error_pct=10.0)
+    assert answers.cheapest == "cheap"
+    assert answers.fastest == "cheap"
+
+
+def test_a_faster_measured_configuration_still_wins_when_the_cheapest_is_out_of_the_pool():
+    """
+    With the cheapest answer above its usable limit, a faster configuration whose year was measured is judged against
+    the limit itself (0.55), so "quick" (speed 1.4, measured cost 0.53) is the fastest answer. This guards against
+    falling back to the cheapest answer whenever it misses its usable limit.
+    """
+    estimates = [
+        YearEstimate("cheap", speed=1.2, cost=0.5),
+        YearEstimate("slow", speed=0.9, cost=0.4),
+        YearEstimate("quick", speed=1.4, cost=0.53, measured=True),
+    ]
+    answers = choose_answers(estimates, PRODUCTION, year_error_pct=10.0)
+    assert answers.cheapest == "cheap"
+    assert answers.fastest == "quick"
+
+
+def test_without_a_year_error_a_confirmed_fastest_answer_within_the_noise_of_the_cheapest_is_kept():
+    """
+    "x" (speed 1.19) is confirmed; "f" (1.21) beats it by 1.7 %, within a 3 % resolution, so "x" stays the fastest
+    answer although it is 0.8 % slower than the cheapest answer "c" (1.20): the noise cannot resolve either gap.
+    """
+    estimates = [
+        YearEstimate("c", speed=1.20, cost=0.50),
+        YearEstimate("x", speed=1.19, cost=0.52),
+        YearEstimate("f", speed=1.21, cost=0.54),
+    ]
+    answers = choose_answers(estimates, PRODUCTION, confirmed={"x"}, resolve_pct=3.0)
+    assert answers.cheapest == "c"
+    assert answers.fastest == "x"
+    assert answers.tied_fastest == ("f",)

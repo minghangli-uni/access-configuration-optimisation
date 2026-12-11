@@ -16,9 +16,11 @@ A year is measured when a final check ran the configuration with full output; ot
 test runs. Estimated years have been seen to be too cheap, so after a final check the fastest answer's limit for
 estimated years is reduced by the year error, the largest amount by which a final check's cost came out above the
 estimate for the same configuration. A measured year is judged against the limit itself. A cheapest answer whose
-final check is slower than production simply fails the cheapest answer's constraint. When no configuration is within
-the fastest answer's usable limit (an estimated cheapest answer can miss it once the year error is taken off), the
-cheapest answer is also the fastest.
+final check is slower than production simply fails the cheapest answer's constraint.
+
+The cheapest answer is always a candidate for the fastest answer. Once the year error is taken off, an estimated
+cheapest answer can miss its own usable limit; it stays a candidate all the same, so a cheaper but slower
+configuration cannot win on speed. When nothing faster qualifies, the cheapest answer is also the fastest.
 
 With the default constraints, production's own configuration meets both, so it is the answer when nothing
 better is known. When no configuration meets the cheapest answer's constraint, production's key is returned.
@@ -217,7 +219,9 @@ def choose_answers(
     cheapest = _keep_confirmed(cheapest, cheap, confirmed, cost, False, resolve_pct)
 
     limit = cost_limit(cheapest, objectives)
-    fast = [e for e in pool.values() if meets_fastest(e, limit, year_error_pct)] or [cheapest]
+    fast = [e for e in pool.values() if meets_fastest(e, limit, year_error_pct)]
+    if cheapest not in fast:
+        fast.append(cheapest)
     fastest = min(fast, key=lambda e: (-e.speed, e.cost, e.key))
     fastest = _keep_confirmed(fastest, fast, confirmed, speed, True, resolve_pct)
 
