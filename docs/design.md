@@ -46,12 +46,13 @@ Production pays per simulated year, so every answer is judged on one. A year's w
 ```
 walltime per year = ordinary stepping (including the daily output written inside ordinary days)
                   + events (what output, restarts and the first day of a job cost above an ordinary day)
-                  + time outside the run loop (start-up, finalisation, job overhead) x jobs per year
+                  + time outside the run loop (start-up, finalisation, job overhead), median per job, x jobs per year
 
 cost per year     = cores x walltime per year x service units per core-hour
 ```
 
-Production's own job records give all three parts for production, at no cost (#13). A candidate's year is production's
+Production's own job records give all three parts for production, at no cost (#13). The time outside the run loop is the
+median over production's jobs, so that one job with a slow start-up or archive step does not distort the year. A candidate's year is production's
 year with two substitutions (#14): its ordinary stepping, without the daily output, is divided by its stepping speed
 measured against the reference runs of its batch, and the output saving of the output settings it adopts, measured on
 production's baseline, is taken off the events. Savings measured on different configurations are therefore never added
