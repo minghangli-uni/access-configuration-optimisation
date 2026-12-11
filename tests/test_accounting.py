@@ -35,9 +35,10 @@ def test_production_year_from_a_job_table():
     """
     A table of the form the log readers produce: three monthly jobs of 31, 28 and 31 days.
 
-    By hand: 90 days, walltime 8950 s, run loop 8430 s, ordinary days 7920 s; a year is 365 / 90 of that.
-    Ordinary 7920 x 365 / 90 = 32120 s; events (8430 - 7920) x 365 / 90 = 2068.3 s; outside the run loop
-    (8950 - 8430) x 365 / 90 = 2108.9 s; 3 x 365 / 90 = 12.17 jobs; 300 cores for 36297.2 s = 3024.8 core-hours.
+    By hand: 90 days, run loop 8430 s, ordinary days 7920 s; a year is 365 / 90 of that, 12.17 jobs.
+    Ordinary 7920 x 365 / 90 = 32120 s; events (8430 - 7920) x 365 / 90 = 2068.3 s. Outside the run loop the
+    jobs spent 200, 150 and 170 s: the median 170 s x 12.17 jobs = 2068.3 s. Walltime 36256.7 s; 300 cores for
+    that is 3021.4 core-hours.
     """
     jobs = [
         JobRecord(model_days=31, walltime_s=3100.0, loop_s=2900.0, ordinary_s=2700.0),
@@ -47,10 +48,22 @@ def test_production_year_from_a_job_table():
     year = production_year(jobs, ncpus=300)
     assert year.ordinary_s == pytest.approx(32120.0)
     assert year.events_s == pytest.approx(2068.333, rel=1e-6)
-    assert year.outside_loop_s == pytest.approx(2108.889, rel=1e-6)
+    assert year.outside_loop_s == pytest.approx(2068.333, rel=1e-6)
     assert year.jobs == pytest.approx(12.1667, rel=1e-4)
-    assert year.walltime_s == pytest.approx(36297.222, rel=1e-6)
-    assert year.core_hours == pytest.approx(3024.769, rel=1e-6)
+    assert year.walltime_s == pytest.approx(36256.667, rel=1e-6)
+    assert year.core_hours == pytest.approx(3021.389, rel=1e-6)
+
+
+def test_one_slow_job_does_not_distort_the_time_outside_the_run_loop():
+    """
+    Five 30-day jobs: four spend 200 s outside the run loop, one 3200 s (a slow archive step). The median, 200 s,
+    times 5 x 365 / 150 = 12.17 jobs gives 2433.3 s a year; adding them up would give 4000 x 365 / 150 = 9733.3 s.
+    """
+    normal = [JobRecord(model_days=30, walltime_s=3000.0, loop_s=2800.0, ordinary_s=2700.0) for _ in range(4)]
+    slow = JobRecord(model_days=30, walltime_s=6000.0, loop_s=2800.0, ordinary_s=2700.0)
+    year = production_year([*normal, slow], ncpus=100)
+    assert year.outside_loop_s == pytest.approx(2433.333, rel=1e-6)
+    assert year.ordinary_s == pytest.approx(5 * 2700.0 * 365 / 150)  # the stepping is still added up
 
 
 def test_production_year_respects_the_calendar_length():

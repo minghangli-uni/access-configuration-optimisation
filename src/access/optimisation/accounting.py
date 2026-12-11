@@ -16,6 +16,7 @@ See docs/design.md, section 3.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from statistics import median
 
 SECONDS_PER_HOUR = 3600.0
 
@@ -111,8 +112,10 @@ def production_year(
     """
     Production's year from the records of its jobs.
 
-    The jobs are added up and scaled to ``days_per_year`` simulated days. Events are the run loop minus
-    the ordinary days, and the time outside the run loop is the walltime minus the run loop.
+    The jobs' ordinary days and run loops are added up and scaled to ``days_per_year`` simulated days;
+    events are the run loop minus the ordinary days. The time outside the run loop (walltime minus run
+    loop) is taken as the median over the jobs times the jobs per year, so that one job with a slow
+    start-up or archive step does not distort the year.
 
     Args:
         jobs: Records of production jobs, all with the same configuration.
@@ -129,12 +132,12 @@ def production_year(
     per_year = days_per_year / days
     ordinary = sum(j.ordinary_s for j in jobs)
     loop = sum(j.loop_s for j in jobs)
-    walltime = sum(j.walltime_s for j in jobs)
+    jobs_per_year = len(jobs) * per_year
     return YearBudget(
         ordinary_s=ordinary * per_year,
         events_s=(loop - ordinary) * per_year,
-        outside_loop_s=(walltime - loop) * per_year,
-        jobs=len(jobs) * per_year,
+        outside_loop_s=median(j.walltime_s - j.loop_s for j in jobs) * jobs_per_year,
+        jobs=jobs_per_year,
         ncpus=ncpus,
         daily_io_s=daily_io_s,
     )
